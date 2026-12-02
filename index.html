@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#8e2c5a">
+<title>Just Us</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#f5edf0; --bg-2:#efe3e8; --surface:#ffffff; --fg:#2a1a22; --muted:#86707b;
+  --line:#e4d4db; --mine:#8e2c5a; --mine-fg:#fff7fa; --theirs:#ffffff; --theirs-fg:#2a1a22;
+  --accent:#b23a6f; --ok:#2f8f5b; --warn:#a4561a;
+  --display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --body:"Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#18110f; --bg-2:#201715; --surface:#261c1f; --fg:#f4e9ee; --muted:#a3909a;
+  --line:#3a2b31; --mine:#b8487a; --mine-fg:#fff7fa; --theirs:#2b2024; --theirs-fg:#f4e9ee;
+  --accent:#e0779f; --ok:#5cc28a; --warn:#e3a05e; color-scheme:dark }}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;overflow:hidden;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+.app{height:100%;display:flex;flex-direction:column;max-width:760px;margin:0 auto}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;gap:12px;padding-block:14px;border-bottom:1px solid var(--line);flex:none}
+.duo{display:flex;flex:none}
+.dot{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 14px var(--display);color:#fff;border:2px solid var(--bg)}
+.dot+.dot{margin-left:-12px}
+.who{min-width:0;flex:1}
+.who h1{margin:0;font:700 19px/1.15 var(--display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;min-height:17px}
+.status i{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}
+.status.on i{background:var(--ok)}
+.status.typing{color:var(--accent)}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--fg);border-radius:999px;padding:6px 12px;font:500 13px var(--body);cursor:pointer}
+.iconbtn:hover{background:var(--bg-2)}
+.thread{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-block:12px 8px;display:flex;flex-direction:column;gap:2px}
+.older{align-self:center;margin:4px 0 10px}
+.day{align-self:center;margin:14px 0 8px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.row{display:flex;flex-direction:column;max-width:78%;min-width:0}
+.row.me{align-self:flex-end;align-items:flex-end}
+.row.them{align-self:flex-start;align-items:flex-start}
+.row.gap{margin-top:10px}
+.bub{padding:9px 13px;border-radius:20px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.me .bub{background:var(--mine);color:var(--mine-fg);border-bottom-right-radius:6px}
+.them .bub{background:var(--theirs);color:var(--theirs-fg);border-bottom-left-radius:6px;box-shadow:0 1px 0 var(--line)}
+.bub.big{background:none!important;box-shadow:none!important;font-size:40px;line-height:1.1;padding:2px 4px}
+.meta{font-size:11px;color:var(--muted);margin:3px 6px 0;font-variant-numeric:tabular-nums}
+.empty{margin:auto;text-align:center;max-width:300px;color:var(--muted);line-height:1.5}
+.empty b{display:block;font:700 22px var(--display);color:var(--fg);margin-bottom:6px}
+.composer{flex:none;display:flex;align-items:flex-end;gap:8px;padding-block:10px 12px;border-top:1px solid var(--line)}
+.composer textarea{flex:1;min-width:0;resize:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:22px;padding:11px 16px;font:400 16px/1.35 var(--body);max-height:140px;outline:none}
+.composer textarea:focus{border-color:var(--accent)}
+.round{flex:none;width:44px;height:44px;border-radius:50%;border:none;cursor:pointer;display:grid;place-items:center;font-size:19px}
+.heart{background:var(--bg-2);color:var(--accent)}
+.send{background:var(--mine);color:var(--mine-fg)}
+.send:disabled{opacity:.4;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.screen{height:100%;display:grid;place-items:center;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:24px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0;font:700 24px var(--display)}
+.card p{margin:0;color:var(--muted);line-height:1.45;font-size:14px}
+.card label{font-size:13px;font-weight:600;margin-bottom:-6px}
+.card input{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:12px;padding:12px 14px;font:500 16px var(--body);width:100%}
+.btn{border:none;border-radius:12px;padding:12px;font:600 15px var(--body);cursor:pointer;background:var(--mine);color:var(--mine-fg)}
+.err{color:var(--warn);font-size:13px;min-height:1em}
+@media (prefers-reduced-motion:no-preference){.row.new{animation:pop .22s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.3}}}
+</style>
+</head>
+<body>
+
+<!-- Sign-in screen -->
+<div class="screen" id="loginScreen" hidden>
+  <form class="card" id="loginForm">
+    <h2>Just Us</h2>
+    <p>Sign in with the email and password you were given.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <div class="err" id="loginErr"></div>
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+</div>
+
+<!-- Name screen -->
+<div class="screen" id="nameScreen" hidden>
+  <form class="card" id="nameForm">
+    <h2>What's your name?</h2>
+    <p>This is how you'll show up in the chat. You can change it later.</p>
+    <input id="nameInput" maxlength="24" autocomplete="nickname" required>
+    <button class="btn" type="submit">Start chatting</button>
+  </form>
+</div>
+
+<!-- Chat -->
+<div class="app" id="chatScreen" hidden>
+  <header class="gut">
+    <div class="duo"><span class="dot" id="dotMe" style="background:var(--mine)">?</span><span class="dot" id="dotThem" style="background:var(--accent)">♥</span></div>
+    <div class="who">
+      <h1 id="title">Just us</h1>
+      <div class="status" id="status"><i></i><span id="statusText">Connecting…</span></div>
+    </div>
+    <button class="iconbtn" id="menuBtn" type="button">Name</button>
+    <button class="iconbtn" id="logoutBtn" type="button">Sign out</button>
+  </header>
+  <main class="thread gut" id="thread" aria-live="polite">
+    <div class="empty"><b>Loading messages</b>Your conversation shows up here.</div>
+  </main>
+  <form class="composer gut" id="composer">
+    <button class="round heart" id="heartBtn" type="button" aria-label="Send a heart">♥</button>
+    <textarea id="msg" rows="1" placeholder="Write something sweet…" aria-label="Message"></textarea>
+    <button class="round send" id="sendBtn" type="submit" aria-label="Send" disabled>➤</button>
+  </form>
+</div>
+
+<div class="screen" id="setupScreen" hidden>
+  <div class="card"><h2>Almost there</h2><p>Paste your Firebase config into <b>index.html</b> (look for <code>firebaseConfig</code>), then upload the file again.</p></div>
+</div>
+
+<script type="module">
+// ==========================================================
+// STEP: paste your own Firebase config here (see SETUP.md)
+// ==========================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBhKQJwGCTcPgw9Gfa_P7kIYGV5c-vhSS8",
+  authDomain: "just-us-178f7.firebaseapp.com",
+  projectId: "just-us-178f7",
+  storageBucket: "just-us-178f7.firebasestorage.app",
+  messagingSenderId: "676585648406",
+  appId: "1:676585648406:web:d0aefe95b75f44dc0a6037"
+};
+// ==========================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, onSnapshot, query, orderBy,
+  limitToLast, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const show = id => ["loginScreen","nameScreen","chatScreen","setupScreen"].forEach(s => $(s).hidden = s !== id);
+
+if (firebaseConfig.apiKey === "PASTE_HERE") { show("setupScreen"); throw new Error("Firebase config missing"); }
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+let fs;
+try { fs = initializeFirestore(app, { localCache: persistentLocalCache() }); }
+catch { fs = initializeFirestore(app, {}); }
+setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+const thread = $("thread"), msgEl = $("msg"), sendBtn = $("sendBtn");
+let me = null, myName = "", users = {}, msgs = [], pageSize = 150, unsubMsgs = null, unsubUsers = null;
+let renderedIds = new Set(), firstRender = true, justSent = false, loadingOlder = false;
+let lastReadWritten = 0, heartbeat = null;
+
+// ---------- helpers ----------
+const pad = n => String(n).padStart(2,"0");
+const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const timeOf = t => new Date(t).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+function dayLabel(day){
+  if (day === dayOf(Date.now())) return "Today";
+  if (day === dayOf(Date.now() - 864e5)) return "Yesterday";
+  const [y,m,d] = day.split("-").map(Number);
+  return new Date(y,m-1,d).toLocaleDateString([], {weekday:"short", month:"short", day:"numeric", year: y === new Date().getFullYear() ? undefined : "numeric"});
+}
+const initial = s => (s || "?").trim().charAt(0).toUpperCase() || "?";
+const isEmojiOnly = s => s.length <= 8 && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|♥|\s)+$/u.test(s);
+const tsMs = v => v && typeof v.toMillis === "function" ? v.toMillis() : (typeof v === "number" ? v : 0);
+const visible = () => document.visibilityState === "visible";
+const other = () => Object.entries(users).find(([uid]) => uid !== me?.uid)?.[1] || null;
+
+// ---------- auth ----------
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value); }
+  catch (err) { $("loginErr").textContent = "That email or password didn't work. Check them and try again."; }
+});
+$("logoutBtn").addEventListener("click", async () => { await writeMe({ typing:false, lastActive: 0 }); signOut(auth); });
+
+onAuthStateChanged(auth, user => {
+  me = user;
+  unsubMsgs?.(); unsubUsers?.(); clearInterval(heartbeat);
+  if (!user) { show("loginScreen"); return; }
+  show("chatScreen");
+  subscribe();
+});
+
+// ---------- data ----------
+function subscribe(){
+  unsubUsers = onSnapshot(collection(fs, "users"), snap => {
+    users = {}; snap.forEach(d => users[d.id] = d.data());
+    myName = users[me.uid]?.name || "";
+    if (!myName && !$("nameScreen").dataset.dismissed) { $("nameInput").value = ""; show("nameScreen"); }
+    render();
+  }, err => showError(err));
+  subscribeMsgs();
+  writeMe({ lastActive: Date.now(), typing:false });
+  heartbeat = setInterval(() => { if (visible()) writeMe({ lastActive: Date.now() }); renderHeader(); }, 30000);
+}
+function subscribeMsgs(){
+  unsubMsgs?.();
+  const q = query(collection(fs, "messages"), orderBy("createdAt"), limitToLast(pageSize));
+  unsubMsgs = onSnapshot(q, snap => {
+    msgs = snap.docs.map(d => {
+      const x = d.data({ serverTimestamps: "estimate" });
+      return { id: d.id, text: String(x.text || ""), uid: x.uid, t: tsMs(x.createdAt) || x.clientT || Date.now(), pending: d.metadata.hasPendingWrites };
+    });
+    render();
+  }, err => showError(err));
+}
+function showError(err){
+  console.error(err);
+  thread.replaceChildren(emptyBox("Can't open the chat", err.code === "permission-denied"
+    ? "This account isn't allowed in this chat. Check the email list in the Firestore rules."
+    : "Something went wrong connecting. Check your internet and reload."));
+}
+async function writeMe(data){
+  if (!me) return;
+  try { await setDoc(doc(fs, "users", me.uid), data, { merge: true }); } catch (e) { console.warn(e); }
+}
+
+// ---------- name ----------
+$("menuBtn").addEventListener("click", () => { $("nameInput").value = myName; show("nameScreen"); });
+$("nameForm").addEventListener("submit", async e => {
+  e.preventDefault(); const v = $("nameInput").value.trim().slice(0,24); if (!v) return;
+  myName = v; $("nameScreen").dataset.dismissed = "1"; show("chatScreen");
+  await writeMe({ name: v }); msgEl.focus();
+});
+
+// ---------- render ----------
+function renderHeader(){
+  const o = other(), her = o?.name || "";
+  $("title").textContent = her ? `${myName || "You"} & ${her}` : "Just us";
+  $("dotMe").textContent = initial(myName);
+  $("dotThem").textContent = her ? initial(her) : "♥";
+  const online = o && Date.now() - (o.lastActive || 0) < 75000;
+  const typing = online && o.typing && Date.now() - (o.typingAt || 0) < 8000;
+  $("status").classList.toggle("on", !!online);
+  $("status").classList.toggle("typing", !!typing);
+  const name = her || "They";
+  $("statusText").textContent = typing ? `${name} is typing…`
+    : online ? `${name} is online`
+    : o?.lastActive ? `Last seen ${lastSeen(o.lastActive)}` : "Waiting for them to join";
+}
+function lastSeen(t){
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 60) return `${Math.max(1,mins)} min ago`;
+  if (dayOf(t) === dayOf(Date.now())) return `today at ${timeOf(t)}`;
+  return `${dayLabel(dayOf(t)).toLowerCase()} at ${timeOf(t)}`;
+}
+function emptyBox(h, t){ const d = document.createElement("div"); d.className = "empty"; const b = document.createElement("b"); b.textContent = h; d.append(b, t); return d; }
+
+function render(){
+  if (!me) return;
+  renderHeader();
+  const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
+  const prevH = thread.scrollHeight, prevTop = thread.scrollTop;
+  const frag = document.createDocumentFragment();
+  if (msgs.length >= pageSize){
+    const b = document.createElement("button"); b.type = "button"; b.className = "iconbtn older";
+    b.textContent = "Load earlier messages";
+    b.onclick = () => { pageSize += 150; loadingOlder = true; subscribeMsgs(); };
+    frag.append(b);
+  }
+  if (!msgs.length) frag.append(emptyBox("Say hi 👋", "No messages yet. Send the first one."));
+  const o = other();
+  const theirRead = tsMs(o?.lastRead) || 0;
+  const lastMine = [...msgs].reverse().find(m => m.uid === me.uid && !m.pending);
+  let prevDay = null, prev = null;
+  msgs.forEach((m, i) => {
+    const mine = m.uid === me.uid, day = dayOf(m.t);
+    if (day !== prevDay){ const s = document.createElement("div"); s.className = "day"; s.textContent = dayLabel(day); frag.append(s); prevDay = day; prev = null; }
+    const row = document.createElement("div");
+    const grouped = prev && (prev.uid === me.uid) === mine && m.t - prev.t < 5*60e3;
+    row.className = `row ${mine ? "me" : "them"}${grouped ? "" : " gap"}`;
+    if (!firstRender && !renderedIds.has(m.id)) row.classList.add("new");
+    const b = document.createElement("div");
+    b.className = "bub" + (isEmojiOnly(m.text.trim()) ? " big" : "");
+    b.textContent = m.text; row.append(b);
+    const next = msgs[i+1];
+    const end = !next || (next.uid === me.uid) !== mine || next.t - m.t >= 5*60e3 || dayOf(next.t) !== day;
+    if (end || m === lastMine || m.pending){
+      const meta = document.createElement("div"); meta.className = "meta";
+      let t = m.pending ? "Sending…" : timeOf(m.t);
+      if (m === lastMine && theirRead >= m.t) t += " · Seen";
+      meta.textContent = t; row.append(meta);
+    }
+    frag.append(row); prev = m;
+  });
+  thread.replaceChildren(frag);
+  renderedIds = new Set(msgs.map(m => m.id));
+  if (msgs.length) firstRender = false;
+  if (loadingOlder){ thread.scrollTop = prevTop + (thread.scrollHeight - prevH); loadingOlder = false; }
+  else if (nearBottom || justSent){ thread.scrollTop = thread.scrollHeight; justSent = false; }
+  markRead();
+}
+
+// ---------- read receipts + unread title ----------
+function markRead(){
+  const lastTheirs = [...msgs].reverse().find(m => m.uid !== me.uid && !m.pending);
+  const focused = visible() && document.hasFocus();
+  const unread = lastTheirs && !focused ? msgs.filter(m => m.uid !== me.uid && m.t > lastReadWritten).length : 0;
+  document.title = unread ? `(${unread}) Just Us` : "Just Us";
+  if (!lastTheirs || !focused || lastTheirs.t <= lastReadWritten) return;
+  lastReadWritten = lastTheirs.t;
+  writeMe({ lastRead: lastTheirs.t, lastActive: Date.now() });
+}
+addEventListener("focus", () => { writeMe({ lastActive: Date.now() }); render(); });
+document.addEventListener("visibilitychange", () => {
+  if (visible()) { writeMe({ lastActive: Date.now() }); render(); }
+  else writeMe({ typing: false });
+});
+
+// ---------- sending ----------
+async function send(text){
+  text = text.replace(/\s+$/,"").replace(/^\n+/,"");
+  if (!text.trim() || !me) return;
+  justSent = true; setTyping(false);
+  try {
+    await addDoc(collection(fs, "messages"), { text: text.slice(0,4000), uid: me.uid, createdAt: serverTimestamp(), clientT: Date.now() });
+  } catch (e) {
+    console.error(e); msgEl.value = text; autosize(); sendBtn.disabled = false;
+    thread.append(emptyBox("Message not sent", "Check your connection and try again."));
+  }
+}
+
+// ---------- typing ----------
+let typingTimer = null, isTyping = false;
+function setTyping(on){
+  clearTimeout(typingTimer);
+  if (on) typingTimer = setTimeout(() => setTyping(false), 4000);
+  if (on === isTyping) return;
+  isTyping = on;
+  writeMe({ typing: on, typingAt: Date.now(), lastActive: Date.now() });
+}
+
+// ---------- composer ----------
+function autosize(){ msgEl.style.height = "auto"; msgEl.style.height = Math.min(msgEl.scrollHeight, 140) + "px"; }
+msgEl.addEventListener("input", () => { autosize(); sendBtn.disabled = !msgEl.value.trim(); setTyping(!!msgEl.value.trim()); });
+msgEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover:hover)").matches){ e.preventDefault(); $("composer").requestSubmit(); }
+});
+$("composer").addEventListener("submit", e => {
+  e.preventDefault(); const v = msgEl.value; if (!v.trim()) return;
+  msgEl.value = ""; autosize(); sendBtn.disabled = true; send(v); msgEl.focus();
+});
+$("heartBtn").addEventListener("click", () => send("❤️"));
+</script>
+</body>
+</html>
