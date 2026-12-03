@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#8e2c5a">
+<meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Just Us">
+<meta name="apple-mobile-web-app-title" content="sstore">
 <title>Just Us</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
@@ -216,6 +216,10 @@ let me = null, myName = "", users = {}, msgs = [], pageSize = PAGE, unsubMsgs = 
 let renderedIds = new Set(), firstRender = true, justSent = false, loadingOlder = false, lastSig = "";
 let lastReadWritten = 0, heartbeat = null;
 const mediaCache = new Map();
+// Keep the view pinned to the newest message unless the reader scrolls up.
+let stick = true;
+const scrollBottom = () => { thread.scrollTop = thread.scrollHeight; requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; }); };
+thread.addEventListener("scroll", () => { stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80; }, { passive: true });
 
 // ---------- helpers ----------
 const pad = n => String(n).padStart(2,"0");
@@ -241,13 +245,20 @@ $("loginForm").addEventListener("submit", async e => {
   try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value); }
   catch (err) { $("loginErr").textContent = "That email or password didn't work. Check them and try again."; }
 });
-$("logoutBtn").addEventListener("click", async () => { hangup(); await writeMe({ typing:false, lastActive: 0 }); signOut(auth); });
+$("logoutBtn").addEventListener("click", async () => { hangup(); await writeMe({ typing:false, lastActive: 0 }); $("password").value = ""; signOut(auth); });
 
 onAuthStateChanged(auth, user => {
   me = user;
   unsubMsgs?.(); unsubUsers?.(); unsubCall?.(); clearInterval(heartbeat);
   endLocal();
-  if (!user) { show("loginScreen"); return; }
+  if (!user) {
+    // wipe everything from the previous session
+    $("password").value = ""; $("email").value = ""; $("loginErr").textContent = "";
+    msgs = []; users = {}; myName = ""; mediaCache.clear(); lastSig = ""; renderedIds = new Set();
+    firstRender = true; lastReadWritten = 0; pageSize = PAGE; stick = true; delete $("nameScreen").dataset.dismissed;
+    thread.replaceChildren(emptyBox("Loading messages", "Your conversation shows up here."));
+    show("loginScreen"); return;
+  }
   show("chatScreen");
   subscribe();
 });
@@ -296,7 +307,7 @@ async function writeMe(data){
 $("menuBtn").addEventListener("click", () => { $("nameInput").value = myName; show("nameScreen"); });
 $("nameForm").addEventListener("submit", async e => {
   e.preventDefault(); const v = $("nameInput").value.trim().slice(0,24); if (!v) return;
-  myName = v; $("nameScreen").dataset.dismissed = "1"; show("chatScreen");
+  myName = v; $("nameScreen").dataset.dismissed = "1"; show("chatScreen"); stick = true; scrollBottom();
   await writeMe({ name: v }); msgEl.focus();
 });
 
@@ -329,6 +340,7 @@ function mediaEl(m){
   if (m.img){
     el = document.createElement("img"); el.src = m.img; el.alt = "Photo"; el.decoding = "async";
     el.addEventListener("click", () => { $("lightImg").src = m.img; $("light").hidden = false; });
+    el.addEventListener("load", () => { if (stick) scrollBottom(); });
   } else {
     el = document.createElement("audio"); el.controls = true; el.preload = "metadata"; el.src = m.audio;
   }
@@ -390,7 +402,7 @@ function render(){
   renderedIds = new Set(msgs.map(m => m.id));
   if (msgs.length) firstRender = false;
   if (loadingOlder){ thread.scrollTop = prevTop + (thread.scrollHeight - prevH); loadingOlder = false; }
-  else if (nearBottom || justSent){ thread.scrollTop = thread.scrollHeight; justSent = false; }
+  else if (nearBottom || justSent || stick){ scrollBottom(); justSent = false; }
 }
 
 // ---------- read receipts + unread title ----------
@@ -406,7 +418,7 @@ function markRead(){
 }
 addEventListener("focus", () => { writeMe({ lastActive: Date.now() }); render(); });
 document.addEventListener("visibilitychange", () => {
-  if (visible()) { writeMe({ lastActive: Date.now() }); render(); }
+  if (visible()) { writeMe({ lastActive: Date.now() }); render(); stick = true; scrollBottom(); }
   else writeMe({ typing: false });
 });
 
