@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#8e2c5a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Just Us">
 <title>Just Us</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
@@ -255,7 +261,7 @@ function subscribe(){
     render();
   }, err => showError(err));
   subscribeMsgs();
-  unsubCall = onSnapshot(callRef(), onCallDoc, err => console.warn("calls:", err));
+  unsubCall = onSnapshot(callRef(), onCallDoc, err => { console.warn("calls:", err); if (err.code === "permission-denied") toast("Calls are blocked. Publish the new Firestore rules (with the calls section)."); });
   writeMe({ lastActive: Date.now(), typing:false });
   heartbeat = setInterval(() => { if (visible()) writeMe({ lastActive: Date.now() }); renderHeader(); }, 30000);
 }
@@ -546,6 +552,7 @@ function makePc(){
     if (!pc) return;
     const s = pc.connectionState;
     if (s === "connected"){ callSub("Connected"); setTimeout(() => { if (pc && pc.connectionState === "connected") callSub(""); }, 1500); }
+    else if (s === "connecting") callSub("Connecting…");
     else if (s === "disconnected") callSub("Reconnecting…");
     else if (s === "failed"){ toast("The call couldn't connect. Try again, ideally on Wi-Fi."); hangup(); }
   };
@@ -628,7 +635,8 @@ function hangup(){
 }
 function callError(e){
   console.error(e);
-  toast(e && e.name === "NotAllowedError" ? "Allow camera and microphone access, then try again."
+  toast(e && e.code === "permission-denied" ? "Calls are blocked. Publish the new Firestore rules (with the calls section)."
+      : e && e.name === "NotAllowedError" ? "Allow camera and microphone access, then try again."
       : e && e.name === "NotFoundError" ? "No camera or microphone found."
       : "Couldn't start the call.");
   hangup();
@@ -648,6 +656,7 @@ $("camBtn").addEventListener("click", () => {
   t.enabled = !t.enabled;
   $("camBtn").textContent = t.enabled ? "🎥" : "🚫"; $("camBtn").classList.toggle("off", !t.enabled);
 });
+if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
 </html>
