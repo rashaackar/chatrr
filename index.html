@@ -60,6 +60,10 @@ header{display:flex;align-items:center;gap:8px;padding-block:12px;border-bottom:
 .bub.pic img{display:block;width:min(260px,58vw);height:auto;max-height:340px;object-fit:cover;border-radius:17px;cursor:zoom-in;background:var(--bg-2)}
 .bub.voice{padding:6px 8px;white-space:normal}
 .bub.voice audio{display:block;height:38px;width:min(240px,56vw)}
+.bub.vid{padding:3px;white-space:normal}
+.bub.vid video{display:block;width:min(260px,58vw);height:auto;max-height:340px;border-radius:17px;background:#000}
+.bub.deleted{background:transparent!important;box-shadow:none!important;color:var(--muted);font-style:italic;padding:4px 2px}
+.row.me .bub{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .meta{font-size:11px;color:var(--muted);margin:3px 6px 0;font-variant-numeric:tabular-nums}
 .empty{margin:auto;text-align:center;max-width:300px;color:var(--muted);line-height:1.5}
 .empty b{display:block;font:700 22px var(--display);color:var(--fg);margin-bottom:6px}
@@ -75,6 +79,7 @@ header{display:flex;align-items:center;gap:8px;padding-block:12px;border-bottom:
 .recbar .rd{width:10px;height:10px;border-radius:50%;background:var(--rec);flex:none}
 .recbar .rt{font-variant-numeric:tabular-nums;font-weight:600}
 .recbar .rh{color:var(--muted);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vidThumb{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#000;transform:scaleX(-1)}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .screen{height:100%;display:grid;place-items:center;padding:16px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:24px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px}
@@ -152,6 +157,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
       <span class="rd"></span><span class="rt" id="recTime">0:00</span><span class="rh">Recording…</span>
       <button class="iconbtn" id="recCancel" type="button">Cancel</button>
     </div>
+    <div class="recbar" id="vidRecBar" hidden>
+      <video id="vidPreview" class="vidThumb" autoplay muted playsinline></video>
+      <span class="rd"></span><span class="rt" id="vidRecTime">0:00</span><span class="rh">Recording video…</span>
+      <button class="iconbtn" id="vidCancel" type="button">Cancel</button>
+    </div>
+    <button class="round attach" id="vidBtn" type="button" aria-label="Record a short video">🎬</button>
     <button class="round mic" id="micBtn" type="button" aria-label="Record a voice message">🎤</button>
     <button class="round send" id="sendBtn" type="submit" aria-label="Send" hidden>➤</button>
     <input type="file" id="fileInput" accept="image/*" hidden>
@@ -195,7 +206,7 @@ const firebaseConfig = {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, onSnapshot, query, orderBy,
+import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, updateDoc, deleteField, onSnapshot, query, orderBy,
   limitToLast, serverTimestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
@@ -285,10 +296,13 @@ function subscribeMsgs(){
       return {
         id: d.id, text: String(x.text || ""), uid: x.uid,
         t: tsMs(x.createdAt) || x.clientT || Date.now(), pending: d.metadata.hasPendingWrites,
+        deleted: x.deleted === true,
         img: typeof x.img === "string" && x.img.startsWith("data:image/") ? x.img : "",
-        audio: typeof x.audio === "string" && x.audio.startsWith("data:audio/") ? x.audio : ""
+        audio: typeof x.audio === "string" && x.audio.startsWith("data:audio/") ? x.audio : "",
+        video: typeof x.video === "string" && x.video.startsWith("data:video/") ? x.video : ""
       };
     });
+    msgs.forEach(m => { if (m.deleted) mediaCache.delete(m.id); });
     render();
   }, err => showError(err));
 }
@@ -341,6 +355,8 @@ function mediaEl(m){
     el = document.createElement("img"); el.src = m.img; el.alt = "Photo"; el.decoding = "async";
     el.addEventListener("click", () => { $("lightImg").src = m.img; $("light").hidden = false; });
     el.addEventListener("load", () => { if (stick) scrollBottom(); });
+  } else if (m.video){
+    el = document.createElement("video"); el.controls = true; el.playsInline = true; el.preload = "metadata"; el.src = m.video;
   } else {
     el = document.createElement("audio"); el.controls = true; el.preload = "metadata"; el.src = m.audio;
   }
@@ -349,6 +365,23 @@ function mediaEl(m){
 }
 $("light").addEventListener("click", () => { $("light").hidden = true; $("lightImg").removeAttribute("src"); });
 
+// ---------- delete for everyone (long-press a message you sent) ----------
+function confirmDelete(id){ if (confirm("Delete this message for both of you?")) deleteForEveryone(id); }
+async function deleteForEveryone(id){
+  try { await updateDoc(doc(fs, "messages", id), { deleted: true, text: "", img: deleteField(), audio: deleteField(), video: deleteField() }); }
+  catch (e) { console.error(e); toast("Couldn't delete that message. Check your connection."); }
+}
+function attachDeleteGesture(el, id){
+  let timer = null, fired = false;
+  const start = () => { fired = false; timer = setTimeout(() => { fired = true; try { navigator.vibrate?.(15); } catch {} confirmDelete(id); }, 550); };
+  const clear = () => clearTimeout(timer);
+  el.addEventListener("pointerdown", start);
+  el.addEventListener("pointerup", clear);
+  el.addEventListener("pointerleave", clear);
+  el.addEventListener("pointercancel", clear);
+  el.addEventListener("contextmenu", e => { if (fired) e.preventDefault(); });
+}
+
 function render(){
   if (!me) return;
   renderHeader();
@@ -356,7 +389,7 @@ function render(){
   const theirRead = tsMs(o?.lastRead) || 0;
   markRead();
   // Rebuild the thread only when messages or the "Seen" mark changed, so voice notes keep playing.
-  const sig = msgs.map(m => m.id + (m.pending ? "p" : "")).join("|") + "#" + theirRead + "#" + pageSize;
+  const sig = msgs.map(m => m.id + (m.pending ? "p" : "") + (m.deleted ? "d" : "")).join("|") + "#" + theirRead + "#" + pageSize;
   if (sig === lastSig) return;
   lastSig = sig;
 
@@ -380,17 +413,20 @@ function render(){
     row.className = `row ${mine ? "me" : "them"}${grouped ? "" : " gap"}`;
     if (!firstRender && !renderedIds.has(m.id)) row.classList.add("new");
     const b = document.createElement("div");
-    if (m.img || m.audio){
-      b.className = "bub " + (m.img ? "pic" : "voice");
+    if (m.deleted){
+      b.className = "bub deleted"; b.textContent = "This message was deleted";
+    } else if (m.img || m.audio || m.video){
+      b.className = "bub " + (m.img ? "pic" : m.video ? "vid" : "voice");
       b.append(mediaEl(m));
     } else {
       b.className = "bub" + (isEmojiOnly(m.text.trim()) ? " big" : "");
       b.textContent = m.text;
     }
+    if (mine && !m.pending && !m.deleted) attachDeleteGesture(b, m.id);
     row.append(b);
     const next = msgs[i+1];
     const end = !next || (next.uid === me.uid) !== mine || next.t - m.t >= 5*60e3 || dayOf(next.t) !== day;
-    if (end || m === lastMine || m.pending){
+    if (!m.deleted && (end || m === lastMine || m.pending)){
       const meta = document.createElement("div"); meta.className = "meta";
       let t = m.pending ? "Sending…" : timeOf(m.t);
       if (m === lastMine && theirRead >= m.t) t += " · Seen";
@@ -423,13 +459,14 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---------- sending ----------
-async function sendMsg({ text = "", img = null, audio = null, dur = 0 }){
+async function sendMsg({ text = "", img = null, audio = null, video = null, dur = 0 }){
   text = text.replace(/\s+$/,"").replace(/^\n+/,"");
-  if ((!text.trim() && !img && !audio) || !me) return;
+  if ((!text.trim() && !img && !audio && !video) || !me) return;
   justSent = true; setTyping(false);
   const data = { text: text.slice(0,4000), uid: me.uid, createdAt: serverTimestamp(), clientT: Date.now() };
   if (img) data.img = img;
   if (audio){ data.audio = audio; data.dur = dur; }
+  if (video){ data.video = video; data.dur = dur; }
   try { await addDoc(collection(fs, "messages"), data); }
   catch (e) {
     console.error(e); toast("Message not sent. Check your connection and try again.");
@@ -492,8 +529,43 @@ async function startRec(){
   }, 250);
 }
 function stopRec(cancel){ recCancelled = cancel; if (rec && rec.state !== "inactive") rec.stop(); }
-micBtn.addEventListener("click", startRec);
+micBtn.addEventListener("click", () => { if (!videoRecording) startRec(); });
 $("recCancel").addEventListener("click", () => stopRec(true));
+
+// ---------- short video messages ----------
+let vrec = null, vrecChunks = [], vrecStart = 0, vrecTimerI = null, vrecStream = null, vrecCancelled = false, videoRecording = false;
+const VIDEO_MAX_SEC = 15;
+async function startVideoRec(){
+  if (recording || videoRecording) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){ toast("Video messages aren't supported in this browser."); return; }
+  try { vrecStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } } }); }
+  catch { toast("Allow camera and microphone access to send a video message."); return; }
+  $("vidPreview").srcObject = vrecStream;
+  const mime = ["video/mp4", "video/webm;codecs=vp8,opus", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+  vrec = new MediaRecorder(vrecStream, mime ? { mimeType: mime, videoBitsPerSecond: 150000, audioBitsPerSecond: 24000 } : { videoBitsPerSecond: 150000, audioBitsPerSecond: 24000 });
+  vrecChunks = []; vrecCancelled = false;
+  vrec.ondataavailable = e => { if (e.data && e.data.size) vrecChunks.push(e.data); };
+  vrec.onstop = async () => {
+    vrecStream.getTracks().forEach(t => t.stop()); clearInterval(vrecTimerI);
+    $("vidPreview").srcObject = null; videoRecording = false; syncComposer();
+    if (vrecCancelled) return;
+    const dur = Math.round((Date.now() - vrecStart) / 1000);
+    if (dur < 1) return;
+    const blob = new Blob(vrecChunks, { type: vrec.mimeType || mime || "video/webm" });
+    const url = await blobToDataURL(blob);
+    if (url.length > 900000){ toast("That video is too long. Try a shorter clip."); return; }
+    sendMsg({ video: url, dur });
+  };
+  vrec.start(); vrecStart = Date.now(); videoRecording = true; $("vidRecTime").textContent = "0:00"; syncComposer();
+  vrecTimerI = setInterval(() => {
+    const s = Math.floor((Date.now() - vrecStart) / 1000);
+    $("vidRecTime").textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
+    if (s >= VIDEO_MAX_SEC) stopVideoRec(false);
+  }, 250);
+}
+function stopVideoRec(cancel){ vrecCancelled = cancel; if (vrec && vrec.state !== "inactive") vrec.stop(); }
+$("vidBtn").addEventListener("click", () => { if (!recording) startVideoRec(); });
+$("vidCancel").addEventListener("click", () => stopVideoRec(true));
 
 // ---------- typing ----------
 let typingTimer = null, isTyping = false;
@@ -509,10 +581,12 @@ function setTyping(on){
 function autosize(){ msgEl.style.height = "auto"; msgEl.style.height = Math.min(msgEl.scrollHeight, 140) + "px"; }
 function syncComposer(){
   const has = !!msgEl.value.trim();
-  sendBtn.hidden = !(has || recording);
-  micBtn.hidden = has || recording;
-  msgEl.hidden = recording; $("recBar").hidden = !recording;
-  $("attachBtn").hidden = recording; $("heartBtn").hidden = recording;
+  const anyRec = recording || videoRecording;
+  sendBtn.hidden = !(has || anyRec);
+  micBtn.hidden = has || anyRec;
+  $("vidBtn").hidden = has || anyRec;
+  msgEl.hidden = anyRec; $("recBar").hidden = !recording; $("vidRecBar").hidden = !videoRecording;
+  $("attachBtn").hidden = anyRec; $("heartBtn").hidden = anyRec;
 }
 msgEl.addEventListener("input", () => { autosize(); syncComposer(); setTyping(!!msgEl.value.trim()); });
 msgEl.addEventListener("keydown", e => {
@@ -521,6 +595,7 @@ msgEl.addEventListener("keydown", e => {
 $("composer").addEventListener("submit", e => {
   e.preventDefault();
   if (recording){ stopRec(false); return; }
+  if (videoRecording){ stopVideoRec(false); return; }
   const v = msgEl.value; if (!v.trim()) return;
   msgEl.value = ""; autosize(); syncComposer(); sendMsg({ text: v }); msgEl.focus();
 });
