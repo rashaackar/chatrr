@@ -64,6 +64,20 @@ header{display:flex;align-items:center;gap:8px;padding-block:12px;border-bottom:
 .bub.vid video{display:block;width:min(260px,58vw);height:auto;max-height:340px;border-radius:17px;background:#000}
 .bub.deleted{background:transparent!important;box-shadow:none!important;color:var(--muted);font-style:italic;padding:4px 2px}
 .bub a{color:inherit;text-decoration:underline;text-underline-offset:2px;word-break:break-word}
+.bub .cap{padding:6px 10px 4px;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.dnWrap{flex:none;padding-top:10px}
+.dailyNote{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:10px 14px;border-radius:16px;background:var(--bg-2);border:1px solid var(--line);cursor:pointer}
+.dnIcon{font-size:18px;flex:none}
+.dnBody{min-width:0;display:flex;flex-direction:column;gap:1px}
+.dnLabel{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dnText{font-size:14px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capSheet{position:fixed;inset:0;z-index:75;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+.capSheet .card{width:min(360px,100%)}
+#captionPreview{width:100%;max-height:220px;object-fit:cover;border-radius:14px;background:var(--bg-2)}
+#captionPreview:not([src]){display:none}
+.capRow{display:flex;gap:10px}
+.capRow button{flex:1}
+.btn:disabled{opacity:.5;cursor:default}
 .row.me .bub{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .meta{font-size:11px;color:var(--muted);margin:3px 6px 0;font-variant-numeric:tabular-nums}
 .empty{margin:auto;text-align:center;max-width:300px;color:var(--muted);line-height:1.5}
@@ -147,6 +161,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <button class="iconbtn" id="menuBtn" type="button">Name</button>
     <button class="iconbtn" id="logoutBtn" type="button">Sign out</button>
   </header>
+  <div class="dnWrap gut">
+    <button type="button" class="dailyNote" id="dailyNoteBtn" aria-label="Today's note">
+      <span class="dnIcon">📝</span>
+      <span class="dnBody"><span class="dnLabel" id="dnLabel">Today's note</span><span class="dnText" id="dnText">Tap to write something for today…</span></span>
+    </button>
+  </div>
   <main class="thread gut" id="thread" aria-live="polite">
     <div class="empty"><b>Loading messages</b>Your conversation shows up here.</div>
   </main>
@@ -185,6 +205,30 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 
 <!-- Photo viewer -->
 <div class="light" id="light" hidden><img id="lightImg" alt="Photo"></div>
+
+<!-- Today's note -->
+<div class="capSheet" id="dnScreen" hidden>
+  <form class="card" id="dnForm">
+    <h2>Today's note</h2>
+    <p>Visible to both of you today. Starts fresh tomorrow.</p>
+    <input id="dnInput" maxlength="140" placeholder="Thinking of you…">
+    <button class="btn" type="submit">Save</button>
+  </form>
+</div>
+
+<!-- Caption required before a photo sends -->
+<div class="capSheet" id="captionScreen" hidden>
+  <form class="card" id="captionForm">
+    <h2>Say something sweet</h2>
+    <img id="captionPreview" alt="Photo to send">
+    <p>Write a little message to send with this photo — try "I love you ❤️".</p>
+    <input id="captionInput" maxlength="300" placeholder="I love you ❤️" autocomplete="off">
+    <div class="capRow">
+      <button class="iconbtn" id="captionCancel" type="button">Cancel</button>
+      <button class="btn" id="captionSend" type="submit" disabled>Send</button>
+    </div>
+  </form>
+</div>
 
 <div class="screen" id="setupScreen" hidden>
   <div class="card"><h2>Almost there</h2><p>Paste your Firebase config into <b>index.html</b> (look for <code>firebaseConfig</code>), then upload the file again.</p></div>
@@ -225,6 +269,7 @@ setPersistence(auth, browserLocalPersistence).catch(() => {});
 const thread = $("thread"), msgEl = $("msg"), sendBtn = $("sendBtn"), micBtn = $("micBtn");
 const PAGE = 60;
 let me = null, myName = "", users = {}, msgs = [], pageSize = PAGE, unsubMsgs = null, unsubUsers = null, unsubCall = null;
+let unsubNote = null, todayKey = "", pendingImg = null;
 let renderedIds = new Set(), firstRender = true, justSent = false, loadingOlder = false, lastSig = "";
 let lastReadWritten = 0, heartbeat = null;
 const mediaCache = new Map();
@@ -275,13 +320,14 @@ $("logoutBtn").addEventListener("click", async () => { hangup(); await writeMe({
 
 onAuthStateChanged(auth, user => {
   me = user;
-  unsubMsgs?.(); unsubUsers?.(); unsubCall?.(); clearInterval(heartbeat);
+  unsubMsgs?.(); unsubUsers?.(); unsubCall?.(); unsubNote?.(); clearInterval(heartbeat);
   endLocal();
   if (!user) {
     // wipe everything from the previous session
     $("password").value = ""; $("email").value = ""; $("loginErr").textContent = "";
     msgs = []; users = {}; myName = ""; mediaCache.clear(); lastSig = ""; renderedIds = new Set();
     firstRender = true; lastReadWritten = 0; pageSize = PAGE; stick = true; delete $("nameScreen").dataset.dismissed;
+    todayKey = ""; $("dnText").textContent = "Tap to write something for today…"; $("dnLabel").textContent = "Today's note";
     thread.replaceChildren(emptyBox("Loading messages", "Your conversation shows up here."));
     show("loginScreen"); return;
   }
@@ -298,10 +344,46 @@ function subscribe(){
     render();
   }, err => showError(err));
   subscribeMsgs();
+  subscribeNote();
   unsubCall = onSnapshot(callRef(), onCallDoc, err => { console.warn("calls:", err); if (err.code === "permission-denied") toast("Calls are blocked. Publish the new Firestore rules (with the calls section)."); });
   writeMe({ lastActive: Date.now(), typing:false });
-  heartbeat = setInterval(() => { if (visible()) writeMe({ lastActive: Date.now() }); renderHeader(); }, 30000);
+  heartbeat = setInterval(() => {
+    if (visible()) writeMe({ lastActive: Date.now() }); renderHeader();
+    if (dayOf(Date.now()) !== todayKey) subscribeNote();
+  }, 30000);
 }
+
+// ---------- today's note ----------
+const noteRef = () => doc(fs, "notes", todayKey);
+function subscribeNote(){
+  unsubNote?.();
+  todayKey = dayOf(Date.now());
+  unsubNote = onSnapshot(noteRef(), snap => {
+    const d = snap.exists() ? snap.data() : null;
+    if (d && d.text){
+      $("dnText").textContent = d.text;
+      $("dnLabel").textContent = "Today's note" + (d.uid === me.uid ? " · you" : other()?.name ? " · " + other().name : "");
+    } else {
+      $("dnText").textContent = "Tap to write something for today…";
+      $("dnLabel").textContent = "Today's note";
+    }
+  }, () => {});
+}
+$("dailyNoteBtn").addEventListener("click", () => {
+  const placeholder = $("dnText").textContent === "Tap to write something for today…";
+  $("dnInput").value = placeholder ? "" : $("dnText").textContent;
+  $("dnScreen").hidden = false;
+  setTimeout(() => $("dnInput").focus(), 30);
+});
+$("dnScreen").addEventListener("click", e => { if (e.target.id === "dnScreen") $("dnScreen").hidden = true; });
+$("dnForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = $("dnInput").value.trim().slice(0, 140);
+  $("dnScreen").hidden = true;
+  if (!me || !t) return;
+  try { await setDoc(noteRef(), { text: t, uid: me.uid, updatedAt: Date.now() }); }
+  catch (err) { console.error(err); toast("Couldn't save today's note."); }
+});
 function subscribeMsgs(){
   unsubMsgs?.();
   const q = query(collection(fs, "messages"), orderBy("createdAt"), limitToLast(pageSize));
@@ -433,6 +515,10 @@ function render(){
     } else if (m.img || m.audio || m.video){
       b.className = "bub " + (m.img ? "pic" : m.video ? "vid" : "voice");
       b.append(mediaEl(m));
+      if ((m.img || m.video) && m.text.trim()){
+        const cap = document.createElement("div"); cap.className = "cap"; cap.innerHTML = linkify(m.text);
+        b.append(cap);
+      }
     } else {
       b.className = "bub" + (isEmojiOnly(m.text.trim()) ? " big" : "");
       b.innerHTML = linkify(m.text);
@@ -512,8 +598,32 @@ $("fileInput").addEventListener("change", async e => {
   try {
     const url = await shrinkImage(f);
     if (url.length > 900000) { toast("That photo is too large. Try a smaller one."); return; }
-    sendMsg({ img: url });
+    openCaptionSheet(url);
   } catch (err) { console.error(err); toast("Couldn't read that photo."); }
+});
+
+// ---------- say something before a photo sends ----------
+function openCaptionSheet(imgUrl){
+  pendingImg = imgUrl;
+  $("captionPreview").src = imgUrl;
+  $("captionInput").value = "";
+  $("captionSend").disabled = true;
+  $("captionScreen").hidden = false;
+  setTimeout(() => $("captionInput").focus(), 30);
+}
+function closeCaptionSheet(){
+  $("captionScreen").hidden = true; pendingImg = null;
+  $("captionInput").value = ""; $("captionPreview").removeAttribute("src");
+}
+$("captionInput").addEventListener("input", () => { $("captionSend").disabled = !$("captionInput").value.trim(); });
+$("captionCancel").addEventListener("click", closeCaptionSheet);
+$("captionScreen").addEventListener("click", e => { if (e.target.id === "captionScreen") closeCaptionSheet(); });
+$("captionForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const t = $("captionInput").value.trim();
+  if (!t || !pendingImg) return;
+  sendMsg({ img: pendingImg, text: t });
+  closeCaptionSheet();
 });
 
 // ---------- video from the gallery ----------
