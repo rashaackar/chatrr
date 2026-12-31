@@ -121,16 +121,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .cbtn.red{background:#d93a4a}
 .cbtn.green{background:#2f9e5f}
 @media (prefers-reduced-motion:no-preference){.row.new{animation:pop .22s ease-out}@keyframes pop{from{transform:translateY(6px);opacity:.3}}.recbar .rd{animation:blink 1s infinite}@keyframes blink{50%{opacity:.25}}}
-
-/* Temporary closure countdown */
-.closureNotice{flex:none;margin:14px 16px 0;padding:22px 20px;border:3px solid #e32636;border-radius:18px;background:var(--bg-2);text-align:center;line-height:1.5;box-shadow:0 0 0 2px rgba(227,38,54,.10)}
-.closureNotice .closureTitle{font:700 17px var(--display);color:var(--fg)}
-.closureNotice .closureTimer{margin-top:10px;font-size:19px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;letter-spacing:.02em}
-.closureScreen{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--fg);text-align:center}
-.closureScreen .closureCard{width:min(420px,100%);padding:30px 24px;border:1px solid var(--line);border-radius:22px;background:var(--surface)}
-.closureScreen h2{margin:0 0 10px;font:700 25px var(--display)}
-.closureScreen p{margin:0;color:var(--muted);line-height:1.55}
-
 </style>
 </head>
 <body>
@@ -176,10 +166,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
       <span class="dnIcon">📝</span>
       <span class="dnBody"><span class="dnLabel" id="dnLabel">Today's note</span><span class="dnText" id="dnText">Tap to write something for today…</span></span>
     </button>
-  </div>
-  <div class="closureNotice" id="closureNotice" role="status">
-    <div class="closureTitle">📢 This app will be temporarily closed from 1 January 2027</div>
-    <div class="closureTimer" id="closureTimer">Calculating countdown…</div>
   </div>
   <main class="thread gut" id="thread" aria-live="polite">
     <div class="empty"><b>Loading messages</b>Your conversation shows up here.</div>
@@ -270,28 +256,6 @@ import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, set
 
 const $ = id => document.getElementById(id);
 const show = id => ["loginScreen","nameScreen","chatScreen","setupScreen"].forEach(s => $(s).hidden = s !== id);
-
-// Countdown to the temporary closure (midnight at the start of 1 Jan 2027,
-// using the visitor's local device time).
-const closureAt = new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
-let closureInterval = null;
-function updateClosureCountdown(){
-  const remaining = closureAt - Date.now();
-  const timer = $("closureTimer");
-  if (remaining <= 0){
-    if (timer) timer.textContent = "The app is now temporarily closed.";
-    if (closureInterval) clearInterval(closureInterval);
-    document.body.innerHTML = `<div class="closureScreen"><div class="closureCard"><h2>Temporarily Closed</h2><p>This app has been temporarily closed from 1 January 2027.<br>Thank you for your understanding.</p></div></div>`;
-    return;
-  }
-  const days = Math.floor(remaining / 86400000);
-  const hours = Math.floor((remaining % 86400000) / 3600000);
-  const minutes = Math.floor((remaining % 3600000) / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
-  if (timer) timer.textContent = `Closing in: ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds`;
-}
-updateClosureCountdown();
-closureInterval = setInterval(updateClosureCountdown, 1000);
 
 if (firebaseConfig.apiKey === "PASTE_HERE") { show("setupScreen"); throw new Error("Firebase config missing"); }
 
